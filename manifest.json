@@ -1,0 +1,33 @@
+{
+  "name": "广东麻将AI助手",
+  "short_name": "麻将AI",
+  "description": "腾讯广东麻将AI助手，支持鸡平胡规则分析",
+  "start_url": "./desktop.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1a472a",
+  "theme_color": "#1a472a",
+  "icons": [
+    {
+      "src": "./icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "./screenshots/screenshot1.png",
+      "sizes": "1280x720",
+      "type": "image/png"
+    }
+  ],
+  "categories": ["games", "utilities"],
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "prefer_related_applications": false
+}

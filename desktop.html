@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>广东麻将AI助手</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#1a472a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="麻将AI">
+  <link rel="apple-touch-icon" href="./icons/icon-192x192.png">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --green-dark: #1a472a;
+      --green-mid:  #0f2e1a;
+      --green-felt: #1e5631;
+      --gold:       #ffd700;
+      --gold-dim:   rgba(255,215,0,0.35);
+      --text:       rgba(255,255,255,0.92);
+      --text-dim:   rgba(255,255,255,0.55);
+      --danger:     #ef5350;
+      --warn:       #ff9800;
+      --safe:       #66bb6a;
+      --tile-bg:    linear-gradient(160deg, #fffde7 0%, #fff8e1 60%, #f5f5dc 100%);
+      --tile-back:  linear-gradient(160deg, #3a6640 0%, #2d5a3d 100%);
+      --panel-bg:   rgba(0,0,0,0.35);
+      --border:     rgba(255,255,255,0.12);
+    }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(ellipse at center, #2d6a3f 0%, #1a472a 60%, #0f2e1a 100%);
+      color: var(--text);
+    }
+
+    /* ==================== 顶栏 ==================== */
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      height: 48px;
+      background: rgba(0,0,0,0.55);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px;
+    }
+    .topbar-title { font-size: 16px; font-weight: 700; color: var(--gold); letter-spacing: 1px; flex-shrink: 0; }
+    .topbar-actions { display: flex; gap: 6px; align-items: center; }
+    .tb-btn {
+      padding: 5px 10px; border-radius: 20px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.1);
+      color: var(--text); font-size: 12px; cursor: pointer;
+      transition: background 0.2s; white-space: nowrap;
+    }
+    .tb-btn:hover { background: rgba(255,255,255,0.2); }
+    .tb-btn.active { background: rgba(255,215,0,0.25); border-color: var(--gold); color: var(--gold); }
+
+    /* ==================== 麻将桌主区域 ==================== */
+    .table-wrap {
+      position: fixed; top: 48px; left: 0; right: 0; bottom: 0;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: auto 1fr auto;
+      grid-template-areas:
+        ".      top     ."
+        "left   center  right"
+        ".      self    .";
+      gap: 5px;
+      padding: 6px;
+    }
+
+    /* ==================== 通用区域 ==================== */
+    .zone {
+      background: var(--panel-bg);
+      border: 1px solid var(--gold-dim);
+      border-radius: 12px;
+      display: flex; flex-direction: column;
+      overflow: hidden; position: relative;
+    }
+    .zone-label {
+      font-size: 11px; font-weight: 700; letter-spacing: 1px;
+      color: var(--gold); padding: 4px 10px 3px;
+      background: rgba(0,0,0,0.3);
+      border-bottom: 1px solid var(--gold-dim);
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .badge {
+      font-size: 10px; font-weight: 600;
+      padding: 1px 6px; border-radius: 10px;
+    }
+    .badge-safe   { background: rgba(102,187,106,0.25); color: var(--safe); }
+    .badge-warn   { background: rgba(255,152,0,0.25);   color: var(--warn); }
+    .badge-danger { background: rgba(239,83,80,0.25);   color: var(--danger); }
+    .badge-gold   { background: rgba(255,215,0,0.20);   color: var(--gold); }
+
+    /* ==================== 牌样式 ==================== */
+    .tile {
+      border-radius: 5px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 700; user-select: none;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.6);
+      transition: transform 0.15s; flex-shrink: 0;
+    }
+    .tile-front { background: var(--tile-bg); border: 1.5px solid rgba(200,180,100,0.7); }
+    .tile-back  { background: var(--tile-back); border: 1.5px solid rgba(100,180,120,0.4); }
+    .tile-back::after { content:''; width:60%; height:60%; border:1px solid rgba(255,255,255,0.15); border-radius:3px; }
+    .tile.wan  { color: #c62828; }
+    .tile.tong { color: #1565c0; }
+    .tile.tiao { color: #2e7d32; }
+    .tile.zi   { color: #555; }
+    .tile.discard-pile { background: rgba(255,255,255,0.8); border:1px solid rgba(200,180,100,0.5); opacity:0.82; }
+    .tile.danger-tile { border-color: var(--danger) !important; box-shadow: 0 0 8px rgba(239,83,80,0.6) !important; }
+    .tile.safe-tile   { border-color: var(--safe)   !important; box-shadow: 0 0 6px rgba(102,187,106,0.5) !important; }
+
+    /* ==================== 上家 ==================== */
+    .zone-top { grid-area: top; }
+    .top-tiles {
+      display: flex; align-items: center; justify-content: center;
+      gap: 4px; padding: 6px 10px; flex-wrap: wrap; flex: 1;
+    }
+    .top-tiles .tile { width: 32px; height: 44px; font-size: 12px; }
+    .top-analysis {
+      display: flex; gap: 12px; flex-wrap: wrap;
+      padding: 4px 12px 6px; font-size: 11px; color: var(--text-dim);
+    }
+    .top-analysis span { color: var(--text); font-weight: 600; }
+
+    /* ==================== 左家 ==================== */
+    .zone-left { grid-area: left; width: 84px; }
+    .left-tiles {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 4px; padding: 6px; flex: 1;
+    }
+    .left-tiles .tile { width: 48px; height: 34px; font-size: 11px; }
+    .side-analysis {
+      padding: 5px 7px; font-size: 10px; color: var(--text-dim);
+      background: rgba(0,0,0,0.2); border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .side-analysis .val { color: var(--text); font-weight: 600; }
+
+    /* ==================== 右家 ==================== */
+    .zone-right { grid-area: right; width: 84px; }
+    .right-tiles {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 4px; padding: 6px; flex: 1;
+    }
+    .right-tiles .tile { width: 48px; height: 34px; font-size: 11px; }
+
+    /* ==================== 中央区域（模式切换） ==================== */
+    .zone-center {
+      grid-area: center;
+      background: rgba(0,0,0,0.15);
+      border: 1px solid var(--gold-dim);
+      border-radius: 12px;
+      display: flex; flex-direction: column;
+      overflow: hidden; position: relative;
+    }
+
+    /* 模式切换标签 */
+    .mode-tabs {
+      display: flex; background: rgba(0,0,0,0.4);
+      border-bottom: 1px solid var(--gold-dim); flex-shrink: 0;
+    }
+    .mode-tab {
+      flex: 1; padding: 8px 4px; text-align: center;
+      font-size: 11px; font-weight: 600; color: var(--text-dim);
+      cursor: pointer; border: none; background: none;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s; display: flex; flex-direction: column;
+      align-items: center; gap: 2px;
+    }
+    .mode-tab .tab-icon { font-size: 16px; line-height: 1; }
+    .mode-tab:hover { color: var(--text); }
+    .mode-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+    .mode-panel { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+    .mode-panel.active { display: flex; }
+
+    /* ===== 拍照识别模式 ===== */
+    .camera-panel { padding: 6px; height: 100%; display: flex; flex-direction: column; gap: 6px; }
+    .camera-wrap {
+      flex: 1; position: relative; border-radius: 10px; overflow: hidden;
+      background: #000; min-height: 0;
+    }
+    .camera-video {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .camera-placeholder {
+      width: 100%; height: 100%; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 10px;
+      color: var(--text-dim); font-size: 12px;
+    }
+    .camera-placeholder .ph-icon { font-size: 40px; opacity: 0.5; }
+    .camera-canvas { display: none; }
+
+    /* 拍照框引导线 */
+    .camera-guide {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.6); color: #fff; font-size: 10px; padding: 3px 10px;
+      border-radius: 10px; pointer-events: none; white-space: nowrap;
+    }
+
+    /* 拍照预览 */
+    .camera-preview {
+      position: absolute; inset: 0;
+      display: none; flex-direction: column;
+    }
+    .camera-preview.show { display: flex; }
+    .camera-preview img { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .preview-overlay {
+      position: absolute; inset: 0; background: rgba(0,0,0,0.7);
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 8px;
+    }
+    .preview-spinner {
+      width: 30px; height: 30px; border: 3px solid rgba(255,255,255,0.2);
+      border-top-color: var(--gold); border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .preview-text { font-size: 12px; color: var(--text-dim); }
+
+    /* 识别结果 */
+    .ocr-result {
+      background: rgba(0,0,0,0.4); border-radius: 8px; padding: 6px 8px;
+      flex-shrink: 0; max-height: 80px; overflow-y: auto;
+    }
+    .ocr-result::-webkit-scrollbar { height: 3px; }
+    .ocr-result::-webkit-scrollbar-thumb { background: var(--gold-dim); }
+    .ocr-result-label { font-size: 10px; color: var(--text-dim); margin-bottom: 4px; }
+    .ocr-tiles-row { display: flex; gap: 4px; flex-wrap: wrap; }
+    .ocr-tile {
+      display: flex; flex-direction: column; align-items: center; gap: 1px;
+    }
+    .ocr-tile-img {
+      width: 28px; height: 38px; border-radius: 4px; object-fit: cover;
+      background: var(--tile-bg); border: 1.5px solid rgba(200,180,100,0.5);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 8px; font-weight: 700; color: #c62828;
+    }
+    .ocr-tile-img.confirmed { border-color: var(--safe); }
+    .ocr-tile-name { font-size: 9px; color: var(--text-dim); }
+    .ocr-tile-confirm { font-size: 8px; color: var(--safe); }
+
+    /* 摄像头控制按钮 */
+    .camera-controls {
+      display: flex; gap: 6px; flex-shrink: 0;
+    }
+    .cam-btn {
+      flex: 1; padding: 8px 6px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.1);
+      color: var(--text); font-size: 11px; font-weight: 600;
+      cursor: pointer; display: flex; align-items: center;
+      justify-content: center; gap: 4px; transition: all 0.2s;
+    }
+    .cam-btn:hover { background: rgba(255,255,255,0.2); }
+    .cam-btn.primary {
+      background: rgba(255,215,0,0.2); border-color: var(--gold);
+      color: var(--gold);
+    }
+    .cam-btn.primary:hover { background: rgba(255,215,0,0.35); }
+    .cam-btn.danger { border-color: var(--danger); color: var(--danger); }
+    .cam-btn.danger:hover { background: rgba(239,83,80,0.2); }
+
+    /* 分配目标选择 */
+    .assign-section {
+      flex-shrink: 0;
+      background: rgba(0,0,0,0.3); border-radius: 8px; padding: 6px 8px;
+    }
+    .assign-label { font-size: 10px; color: var(--text-dim); margin-bottom: 5px; }
+    .assign-btns { display: flex; gap: 5px; }
+    .assign-btn {
+      flex: 1; padding: 5px 4px; border-radius: 6px;
+      border: 1.5px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: var(--text-dim); font-size: 10px; font-weight: 600;
+      cursor: pointer; text-align: center; transition: all 0.2s;
+    }
+    .assign-btn:hover { background: rgba(255,255,255,0.15); }
+    .assign-btn.sel {
+      border-color: var(--gold); background: rgba(255,215,0,0.15);
+      color: var(--gold);
+    }
+    .assign-btn.sel-top { border-color: #f44336; background: rgba(244,67,54,0.15); color: #f44336; }
+    .assign-btn.sel-left { border-color: #2196f3; background: rgba(33,150,243,0.15); color: #2196f3; }
+    .assign-btn.sel-right { border-color: #4caf50; background: rgba(76,175,80,0.15); color: #4caf50; }
+
+    /* ===== AI分析模式 ===== */
+    .analysis-body { flex: 1; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+    .analysis-body::-webkit-scrollbar { width: 3px; }
+    .analysis-body::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+
+    /* ===== 智能推荐模式 ===== */
+    .rec-body { flex: 1; overflow-y: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+    .rec-body::-webkit-scrollbar { width: 3px; }
+    .rec-body::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+
+    /* 通用卡片样式 */
+    .analysis-card {
+      background: rgba(0,0,0,0.28);
+      border: 1px solid rgba(255,215,0,0.18);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .card-title {
+      font-size: 11px; font-weight: 700; color: var(--gold);
+      margin-bottom: 6px; display: flex; align-items: center; gap: 5px;
+    }
+    .card-row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 4px; font-size: 11px;
+    }
+    .card-row .label { color: var(--text-dim); }
+    .card-row .val { font-weight: 700; }
+    .val-green  { color: var(--safe); }
+    .val-orange { color: var(--warn); }
+    .val-red    { color: var(--danger); }
+    .val-gold   { color: var(--gold); }
+
+    /* 危险/安全牌展示 */
+    .mini-tile-row { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px; }
+    .mini-tile {
+      width: 26px; height: 34px; border-radius: 4px;
+      background: var(--tile-bg); border: 1.5px solid rgba(200,180,100,0.5);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 700; flex-shrink: 0;
+    }
+    .mini-tile.wan  { color: #c62828; }
+    .mini-tile.tong { color: #1565c0; }
+    .mini-tile.tiao { color: #2e7d32; }
+    .mini-tile.zi   { color: #555; }
+    .mini-tile.danger { border-color: var(--danger) !important; background: rgba(239,83,80,0.12) !important; }
+    .mini-tile.safe   { border-color: var(--safe)   !important; background: rgba(102,187,106,0.12) !important; }
+    .mini-tile.best   { border-color: var(--gold)   !important; box-shadow: 0 0 8px rgba(255,215,0,0.6); }
+
+    /* 推荐出牌大卡片 */
+    .recommend-card {
+      background: linear-gradient(135deg, rgba(255,215,0,0.12), rgba(255,160,0,0.08));
+      border: 1.5px solid rgba(255,215,0,0.4);
+      border-radius: 12px; padding: 10px 12px;
+    }
+    .recommend-main {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+    }
+    .recommend-tile {
+      width: 44px; height: 58px; border-radius: 7px;
+      background: var(--tile-bg); border: 2px solid var(--gold);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700;
+      box-shadow: 0 0 14px rgba(255,215,0,0.5);
+    }
+    .recommend-info h3 { font-size: 13px; color: var(--gold); margin-bottom: 3px; }
+    .recommend-info p { font-size: 11px; color: var(--text-dim); line-height: 1.4; }
+    .candidate-tiles { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+    .cand-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .cand-score { font-size: 9px; color: var(--text-dim); }
+
+    /* 来牌预期 */
+    .draw-expect { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+    .draw-tile { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+    .draw-count { font-size: 8px; color: var(--text-dim); background: rgba(255,255,255,0.08); border-radius: 3px; padding: 1px 3px; }
+
+    /* 风险热力 */
+    .risk-bar-wrap { margin-top: 5px; }
+    .risk-bar-name { font-size: 10px; color: var(--text-dim); margin-bottom: 3px; }
+    .risk-bars { display: flex; gap: 4px; }
+    .risk-bar-item { flex: 1; }
+    .risk-bar-bg { height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; }
+    .risk-bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s; }
+
+    /* 对手流派标签 */
+    .style-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+    .style-badge {
+      font-size: 9px; padding: 2px 6px; border-radius: 8px;
+      background: rgba(255,215,0,0.15); color: var(--gold);
+      border: 1px solid rgba(255,215,0,0.3);
+    }
+
+    /* ==================== 自家区域 ==================== */
+    .zone-self { grid-area: self; min-height: 120px; }
+    .self-inner { display: flex; gap: 5px; padding: 7px 8px; flex: 1; overflow: hidden; }
+    .my-hand { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end; flex: 1; overflow: hidden; }
+    .my-hand .tile { width: 40px; height: 55px; font-size: 14px; cursor: pointer; }
+    .my-hand .tile:hover { transform: translateY(-5px); }
+    .my-hand .tile.suggest-out { border-color: var(--danger) !important; opacity: 0.6; }
+    .my-hand .tile.suggest-best {
+      border-color: var(--gold) !important;
+      transform: translateY(-6px);
+      box-shadow: 0 0 12px rgba(255,215,0,0.55) !important;
+    }
+    .tile-add-btn {
+      width: 40px; height: 55px;
+      border: 2px dashed rgba(255,215,0,0.4);
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 20px; color: var(--gold-dim);
+      transition: all 0.2s; flex-shrink: 0;
+    }
+    .tile-add-btn:hover { border-color: var(--gold); color: var(--gold); transform: translateY(-4px); }
+    .self-analysis {
+      width: 150px; flex-shrink: 0;
+      background: rgba(0,0,0,0.3); border-radius: 10px; padding: 8px; font-size: 11px;
+    }
+    .self-analysis h4 { font-size: 11px; color: var(--gold); margin-bottom: 6px; }
+    .analysis-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .analysis-row .val { font-weight: 700; }
+    .best-discard-row { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .best-discard-row .label { color: var(--text-dim); font-size: 10px; margin-bottom: 3px; }
+    .best-discard-tiles { display: flex; gap: 3px; flex-wrap: wrap; }
+    .ting-tiles-row { margin-top: 5px; }
+    .ting-tiles-row .label { color: var(--text-dim); font-size: 10px; margin-bottom: 3px; }
+    .ting-scroll { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 2px; }
+    .ting-scroll::-webkit-scrollbar { height: 3px; }
+    .ting-scroll::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+    .ting-tile {
+      flex-shrink: 0; width: 22px; height: 29px; border-radius: 3px;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,215,0,0.5);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 8px; font-weight: 700; color: var(--gold);
+    }
+
+    /* ==================== 历史记录抽屉 ==================== */
+    .history-drawer {
+      position: fixed; top: 0; right: -360px; bottom: 0; z-index: 300;
+      width: 340px; background: #0d2415;
+      border-left: 1px solid var(--gold-dim);
+      transition: right 0.3s cubic-bezier(0.4,0,0.2,1);
+      display: flex; flex-direction: column;
+      box-shadow: -6px 0 24px rgba(0,0,0,0.5);
+    }
+    .history-drawer.open { right: 0; }
+    .drawer-overlay {
+      position: fixed; inset: 0; z-index: 299;
+      background: rgba(0,0,0,0.55); display: none;
+    }
+    .drawer-overlay.open { display: block; }
+    .drawer-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--gold-dim);
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(0,0,0,0.4); flex-shrink: 0;
+    }
+    .drawer-header h2 { font-size: 16px; color: var(--gold); }
+    .drawer-close { background: none; border: none; color: var(--text-dim); font-size: 22px; cursor: pointer; }
+    .drawer-stats {
+      display: grid; grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px; padding: 12px;
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .stat-card {
+      background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px 8px;
+      text-align: center; border: 1px solid var(--border);
+    }
+    .stat-card .num { font-size: 20px; font-weight: 700; color: var(--gold); }
+    .stat-card .lbl { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+    .drawer-list { flex: 1; overflow-y: auto; padding: 10px 12px; }
+    .drawer-list::-webkit-scrollbar { width: 4px; }
+    .drawer-list::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+    .history-item {
+      background: rgba(255,255,255,0.05); border-radius: 10px;
+      border: 1px solid var(--border); margin-bottom: 8px; padding: 10px 12px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .hi-result { font-size: 18px; }
+    .hi-info { flex: 1; margin: 0 10px; }
+    .hi-date { font-size: 10px; color: var(--text-dim); }
+    .hi-detail { font-size: 12px; margin-top: 2px; }
+    .hi-fan { font-size: 14px; font-weight: 700; color: var(--gold); }
+    .hi-del { background: none; border: none; color: var(--text-dim); font-size: 16px; cursor: pointer; padding: 4px; }
+    .hi-del:hover { color: var(--danger); }
+    .drawer-empty { text-align: center; color: var(--text-dim); padding: 40px 20px; font-size: 13px; }
+    .drawer-actions { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
+
+    /* ==================== 牌选择器 ==================== */
+    .tile-picker { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,0.75); display: flex; align-items: flex-end; backdrop-filter: blur(4px); }
+    .tile-picker.hidden { display: none; }
+    .tile-picker-inner {
+      width: 100%; background: #1a3520; border-radius: 18px 18px 0 0;
+      border-top: 1px solid var(--gold-dim); padding: 14px; max-height: 58vh; overflow-y: auto;
+    }
+    .picker-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .picker-header h3 { font-size: 14px; color: var(--gold); }
+    .picker-close { background: none; border: none; color: var(--text-dim); font-size: 22px; cursor: pointer; }
+    .picker-section { margin-bottom: 8px; }
+    .picker-section-title { font-size: 10px; color: var(--text-dim); margin-bottom: 5px; }
+    .picker-row { display: flex; gap: 5px; flex-wrap: wrap; }
+    .picker-tile {
+      width: 40px; height: 53px; border-radius: 6px; background: var(--tile-bg);
+      border: 1.5px solid rgba(200,180,100,0.5);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; cursor: pointer; transition: transform 0.15s;
+    }
+    .picker-tile:hover { transform: translateY(-3px); }
+    .picker-tile.wan  { color: #c62828; }
+    .picker-tile.tong { color: #1565c0; }
+    .picker-tile.tiao { color: #2e7d32; }
+    .picker-tile.zi   { color: #555; }
+
+    /* ==================== 弃牌输入弹窗 ==================== */
+    .input-modal { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+    .input-modal.hidden { display: none; }
+    .input-modal-inner { width: 88%; max-width: 380px; background: #1a3520; border-radius: 16px; border: 1px solid var(--gold-dim); padding: 18px; }
+    .input-modal-inner h3 { font-size: 15px; color: var(--gold); margin-bottom: 12px; }
+    .modal-input { width: 100%; padding: 10px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; font-size: 14px; margin-bottom: 12px; }
+    .modal-input::placeholder { color: var(--text-dim); }
+    .modal-actions { display: flex; gap: 10px; }
+
+    /* ==================== 结果保存模态框 ==================== */
+    .result-modal { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; backdrop-filter: blur(6px); }
+    .result-modal.show { display: flex; }
+    .result-modal-inner { width: 88%; max-width: 360px; background: #1a3520; border-radius: 18px; border: 1.5px solid var(--gold-dim); padding: 22px; }
+    .result-modal-inner h2 { font-size: 17px; color: var(--gold); text-align: center; margin-bottom: 18px; }
+    .result-opts { display: flex; gap: 8px; margin-bottom: 16px; }
+    .result-opt { flex: 1; padding: 12px 6px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.07); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; text-align: center; transition: all 0.2s; }
+    .result-opt:hover { transform: translateY(-2px); border-color: var(--gold); }
+    .result-opt.sel { border-color: var(--gold); background: rgba(255,215,0,0.2); color: var(--gold); }
+    .fan-row label { font-size: 12px; color: var(--text-dim); display: block; margin-bottom: 5px; }
+    .fan-row input { width: 100%; padding: 9px 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; font-size: 15px; margin-bottom: 14px; }
+    .modal-btns { display: flex; gap: 10px; }
+    .modal-btns .btn { flex: 1; }
+
+    /* ==================== 通用按钮 ==================== */
+    .btn { padding: 8px 14px; border: none; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s; text-align: center; }
+    .btn-gold { background: linear-gradient(135deg, var(--gold) 0%, #ffa000 100%); color: #1a3520; }
+    .btn-gold:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(255,215,0,0.4); }
+    .btn-ghost { background: rgba(255,255,255,0.12); color: var(--text); border: 1px solid rgba(255,255,255,0.2); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.2); }
+    .btn-danger { background: rgba(239,83,80,0.8); color: #fff; }
+    .btn-sm { padding: 5px 10px; font-size: 11px; border-radius: 6px; }
+
+    /* ==================== FAB ==================== */
+    .fab { position: fixed; bottom: 18px; right: 14px; z-index: 150; width: 50px; height: 50px; border-radius: 50%; background: linear-gradient(135deg, var(--gold) 0%, #ffa000 100%); color: #1a3520; font-size: 20px; border: none; cursor: pointer; box-shadow: 0 4px 16px rgba(255,215,0,0.45); display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+    .fab:hover { transform: scale(1.1); box-shadow: 0 6px 24px rgba(255,215,0,0.6); }
+
+    /* ==================== Toast ==================== */
+    .toast { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: #fff; padding: 7px 16px; border-radius: 20px; font-size: 12px; z-index: 999; display: none; white-space: nowrap; border: 1px solid var(--gold-dim); }
+    .toast.show { display: block; }
+
+    /* ==================== 滚动条 ==================== */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,215,0,0.2); border-radius: 4px; }
+
+    /* ==================== 进度条动画 ==================== */
+    @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.4} }
+    .blink { animation: pulse 1.5s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+
+  <!-- 顶栏 -->
+  <div class="topbar">
+    <span class="topbar-title">🀄 广东麻将AI</span>
+    <div class="topbar-actions">
+      <button class="tb-btn" onclick="openHistoryDrawer()">📊 历史</button>
+      <button class="tb-btn" onclick="openInputModal('top')">⬆ 上家</button>
+      <button class="tb-btn" onclick="openInputModal('left')">◀ 左</button>
+      <button class="tb-btn" onclick="openInputModal('right')">▶ 右</button>
+      <button class="tb-btn" onclick="clearAll()">🔄 新局</button>
+    </div>
+  </div>
+
+  <!-- 麻将桌面 -->
+  <div class="table-wrap">
+
+    <!-- 上家 -->
+    <div class="zone zone-top" style="grid-column:2">
+      <div class="zone-label">
+        <span>⬆ 上家（对家）</span>
+        <span class="badge badge-warn" id="top-badge">观察中</span>
+      </div>
+      <div class="top-tiles" id="top-tiles"></div>
+      <div class="top-analysis">
+        弃牌: <span id="top-discard-count">0</span>张 &nbsp;
+        推测: <span id="top-guess">观察中...</span> &nbsp;
+        可能番型: <span id="top-fans" style="color:var(--warn)">-</span>
+      </div>
+    </div>
+
+    <!-- 左家 -->
+    <div class="zone zone-left">
+      <div class="zone-label" style="flex-direction:column;align-items:flex-start;gap:2px">
+        <span>◀ 左家</span>
+        <span class="badge badge-safe" id="left-badge">安全</span>
+      </div>
+      <div class="left-tiles" id="left-tiles"></div>
+      <div class="side-analysis">
+        弃: <span id="left-count" class="val">0</span>张<br>
+        <span id="left-guess" style="color:var(--text-dim);font-size:9px">观察中...</span>
+      </div>
+    </div>
+
+    <!-- 中央：模式切换 -->
+    <div class="zone-center">
+      <!-- 模式标签 -->
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="camera" onclick="switchMode('camera')">
+          <span class="tab-icon">📷</span>
+          <span>拍照识别</span>
+        </button>
+        <button class="mode-tab" data-mode="analysis" onclick="switchMode('analysis')">
+          <span class="tab-icon">📊</span>
+          <span>AI分析</span>
+        </button>
+        <button class="mode-tab" data-mode="rec" onclick="switchMode('rec')">
+          <span class="tab-icon">🔀</span>
+          <span>智能推荐</span>
+        </button>
+      </div>
+
+      <!-- 模式1: 拍照识别 -->
+      <div class="mode-panel active" id="panel-camera">
+        <div class="camera-panel">
+          <!-- 取景框 -->
+          <div class="camera-wrap" id="cameraWrap">
+            <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
+            <div class="camera-placeholder" id="cameraPlaceholder">
+              <div class="ph-icon">📷</div>
+              <div>点击下方按钮开启摄像头</div>
+              <div style="font-size:10px">或上传截图自动识别</div>
+            </div>
+            <canvas id="cameraCanvas" class="camera-canvas"></canvas>
+            <div class="camera-guide" id="cameraGuide">📱 将麻将牌对准框内</div>
+            <!-- 预览遮罩 -->
+            <div class="camera-preview" id="cameraPreview">
+              <img id="previewImg" src="" alt="preview">
+              <div class="preview-overlay" id="previewOverlay">
+                <div class="preview-spinner"></div>
+                <div class="preview-text" id="previewText">AI正在识别牌面...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 识别结果 -->
+          <div class="ocr-result" id="ocrResult" style="display:none">
+            <div class="ocr-result-label">🔍 识别结果（点击确认分配）：</div>
+            <div class="ocr-tiles-row" id="ocrTilesRow"></div>
+          </div>
+
+          <!-- 分配目标 -->
+          <div class="assign-section">
+            <div class="assign-label">📌 识别结果分配给：</div>
+            <div class="assign-btns">
+              <button class="assign-btn sel-top" data-target="top" onclick="selectAssignTarget('top')">⬆ 上家</button>
+              <button class="assign-btn" data-target="left" onclick="selectAssignTarget('left')">◀ 左家</button>
+              <button class="assign-btn" data-target="right" onclick="selectAssignTarget('right')">▶ 右家</button>
+              <button class="assign-btn sel" data-target="my" onclick="selectAssignTarget('my')">👤 自己的牌</button>
+            </div>
+          </div>
+
+          <!-- 控制按钮 -->
+          <div class="camera-controls">
+            <button class="cam-btn" onclick="toggleCamera()" id="cameraToggleBtn">📷 开启摄像头</button>
+            <label class="cam-btn" style="cursor:pointer">
+              📤 上传截图
+              <input type="file" id="imageUpload" accept="image/*" style="display:none" onchange="handleImageUpload(event)">
+            </label>
+            <button class="cam-btn primary" onclick="captureAndRecognize()" id="captureBtn" disabled>📸 拍照识别</button>
+            <button class="cam-btn danger" onclick="clearOcrResult()" id="clearOcrBtn" style="display:none">✕ 清空</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模式2: AI分析 -->
+      <div class="mode-panel" id="panel-analysis">
+        <div class="analysis-body" id="analysisBody">
+          <div class="analysis-card">
+            <div class="card-title">📋 牌局状态</div>
+            <div class="card-row"><span class="label">请输入手牌和对手弃牌后查看分析</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模式3: 智能推荐 -->
+      <div class="mode-panel" id="panel-rec">
+        <div class="rec-body" id="recBody">
+          <div class="recommend-card">
+            <div class="card-title">💡 智能推荐</div>
+            <div style="text-align:center;padding:20px 0;color:var(--text-dim);font-size:12px">
+              输入手牌和对手弃牌后<br>点击"立即分析"获取推荐
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end zone-center -->
+
+    <!-- 右家 -->
+    <div class="zone zone-right">
+      <div class="zone-label" style="flex-direction:column;align-items:flex-start;gap:2px">
+        <span>▶ 右家</span>
+        <span class="badge badge-danger" id="right-badge">观察中</span>
+      </div>
+      <div class="right-tiles" id="right-tiles"></div>
+      <div class="side-analysis">
+        弃: <span id="right-count" class="val">0</span>张<br>
+        <span id="right-guess" style="color:var(--text-dim);font-size:9px">观察中...</span>
+      </div>
+    </div>
+
+    <!-- 自家 -->
+    <div class="zone zone-self" style="grid-column:2">
+      <div class="zone-label">
+        <span>👤 我的手牌</span>
+        <span style="font-size:10px;color:var(--text-dim)" id="my-tile-count">0/13张</span>
+      </div>
+      <div class="self-inner">
+        <div class="my-hand" id="myHand">
+          <div class="tile-add-btn" onclick="openTilePicker('my')">+</div>
+        </div>
+        <div class="self-analysis" id="selfAnalysis">
+          <h4>🤖 AI分析</h4>
+          <div class="analysis-row"><span>向听数</span><span class="val val-gold" id="sa-shanten">-</span></div>
+          <div class="analysis-row"><span>听牌数</span><span class="val val-green" id="sa-ting">-</span></div>
+          <div class="analysis-row"><span>最大番</span><span class="val val-orange" id="sa-fan">-</span></div>
+          <div class="analysis-row"><span>状态</span><span class="val" id="sa-status">-</span></div>
+          <div class="best-discard-row">
+            <div class="label">💡 建议出牌</div>
+            <div class="best-discard-tiles" id="sa-best-discard"></div>
+          </div>
+          <div class="ting-tiles-row" id="sa-ting-row" style="display:none">
+            <div class="label">🎯 听牌等张</div>
+            <div class="ting-scroll" id="sa-ting-tiles"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end table-wrap -->
+
+  <!-- 浮动保存按钮 -->
+  <button class="fab" onclick="openResultModal()" title="保存游戏结果">💾</button>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- 牌选择器 -->
+  <div class="tile-picker hidden" id="tilePicker">
+    <div class="tile-picker-inner">
+      <div class="picker-header">
+        <h3 id="pickerTitle">选择手牌</h3>
+        <button class="picker-close" onclick="closeTilePicker()">✕</button>
+      </div>
+      <div class="picker-section"><div class="picker-section-title">万子</div><div class="picker-row" id="picker-wan"></div></div>
+      <div class="picker-section"><div class="picker-section-title">筒子</div><div class="picker-row" id="picker-tong"></div></div>
+      <div class="picker-section"><div class="picker-section-title">条子</div><div class="picker-row" id="picker-tiao"></div></div>
+      <div class="picker-section"><div class="picker-section-title">字牌</div><div class="picker-row" id="picker-zi"></div></div>
+    </div>
+  </div>
+
+  <!-- 对手弃牌输入弹窗 -->
+  <div class="input-modal hidden" id="inputModal">
+    <div class="input-modal-inner">
+      <h3 id="inputModalTitle">输入弃牌</h3>
+      <input type="text" class="modal-input" id="modalInput" placeholder="如：1w 3t 7d 东 中（空格分隔）">
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:10px">
+        万:1w-9w / 筒:1t-9t / 条:1d-9d / 字:东南西北中发白
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-gold" onclick="confirmModalInput()">确认</button>
+        <button class="btn btn-ghost" onclick="clearTargetDiscards()" style="flex:0;white-space:nowrap">清空该家</button>
+        <button class="btn btn-ghost" onclick="closeInputModal()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 历史记录抽屉遮罩 -->
+  <div class="drawer-overlay" id="drawerOverlay" onclick="closeHistoryDrawer()"></div>
+
+  <!-- 历史记录抽屉 -->
+  <div class="history-drawer" id="historyDrawer">
+    <div class="drawer-header">
+      <h2>📊 历史战绩</h2>
+      <button class="drawer-close" onclick="closeHistoryDrawer()">✕</button>
+    </div>
+    <div class="drawer-stats" id="drawerStats"></div>
+    <div class="drawer-list" id="drawerList"></div>
+    <div class="drawer-actions">
+      <button class="btn btn-gold" style="flex:1" onclick="openResultModal();closeHistoryDrawer()">+ 记录本局</button>
+      <button class="btn btn-danger btn-sm" onclick="confirmClearHistory()">清空</button>
+    </div>
+  </div>
+
+  <!-- 结果保存模态框 -->
+  <div class="result-modal" id="resultModal">
+    <div class="result-modal-inner">
+      <h2>保存本局结果</h2>
+      <div class="result-opts">
+        <div class="result-opt" data-r="win"  onclick="selResult('win')">🎉 胡牌</div>
+        <div class="result-opt" data-r="lose" onclick="selResult('lose')">😢 输了</div>
+        <div class="result-opt" data-r="draw" onclick="selResult('draw')">🤝 流局</div>
+      </div>
+      <div class="fan-row">
+        <label>番数（胡牌时填写）</label>
+        <input type="number" id="fanInput" min="0" max="20" placeholder="番数">
+      </div>
+      <div class="modal-btns">
+        <button class="btn btn-gold" onclick="saveResult()">保存</button>
+        <button class="btn btn-ghost" onclick="closeResultModal()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tesseract.js OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="mahjong-engine.js"></script>
+  <script src="mahjong-storage.js"></script>
+  <script>
+  // =========================================================
+  // 状态
+  // =========================================================
+  const state = {
+    myTiles: [],
+    discards: { top:[], left:[], right:[] },
+    pickerTarget: 'my',
+    inputTarget: null,
+    selectedResult: null,
+    lastRec: null,
+    // 摄像头相关
+    cameraActive: false,
+    cameraStream: null,
+    currentMode: 'camera',
+    // OCR相关
+    ocrResults: [],      // 当前识别结果
+    assignTarget: 'top', // 默认分配给上家
+    tesseractWorker: null
+  };
+
+  // =========================================================
+  // PWA
+  // =========================================================
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
+  }
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferredPrompt = e;
+    const btn = document.createElement('button');
+    btn.className = 'tb-btn active';
+    btn.textContent = '📲 安装';
+    btn.onclick = () => { deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; btn.remove(); }); };
+    document.querySelector('.topbar-actions').prepend(btn);
+  });
+
+  // =========================================================
+  // 模式切换
+  // =========================================================
+  function switchMode(mode) {
+    state.currentMode = mode;
+    document.querySelectorAll('.mode-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.mode === mode);
+    });
+    document.querySelectorAll('.mode-panel').forEach(p => {
+      p.classList.toggle('active', p.id === 'panel-' + mode);
+    });
+    if (mode === 'analysis') renderAnalysisPanel();
+    if (mode === 'rec') renderRecPanel();
+  }
+
+  // =========================================================
+  // 摄像头功能
+  // =========================================================
+  async function toggleCamera() {
+    const video = document.getElementById('cameraVideo');
+    const placeholder = document.getElementById('cameraPlaceholder');
+    const btn = document.getElementById('cameraToggleBtn');
+    const captureBtn = document.getElementById('captureBtn');
+
+    if (state.cameraActive) {
+      // 关闭摄像头
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach(t => t.stop());
+        state.cameraStream = null;
+      }
+      video.srcObject = null;
+      video.style.display = 'none';
+      placeholder.style.display = 'flex';
+      btn.textContent = '📷 开启摄像头';
+      captureBtn.disabled = true;
+      state.cameraActive = false;
+    } else {
+      // 开启摄像头
+      try {
+        const constraints = {
+          video: {
+            facingMode: 'environment', // 后置摄像头
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        };
+        state.cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = state.cameraStream;
+        video.style.display = 'block';
+        placeholder.style.display = 'none';
+        btn.textContent = '🔒 关闭摄像头';
+        captureBtn.disabled = false;
+        state.cameraActive = true;
+      } catch (err) {
+        console.error('Camera error:', err);
+        showToast('摄像头权限被拒绝，请在浏览器设置中开启');
+        // 降级：使用前置摄像头
+        try {
+          state.cameraStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          video.srcObject = state.cameraStream;
+          video.style.display = 'block';
+          placeholder.style.display = 'none';
+          btn.textContent = '🔒 关闭摄像头';
+          captureBtn.disabled = false;
+          state.cameraActive = true;
+          showToast('已切换到前置摄像头');
+        } catch (err2) {
+          showToast('无法访问摄像头，请上传截图');
+        }
+      }
+    }
+  }
+
+  // =========================================================
+  // 拍照并识别
+  // =========================================================
+  function captureAndRecognize() {
+    const video = document.getElementById('cameraVideo');
+    const canvas = document.getElementById('cameraCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // 设置canvas尺寸
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+
+    // 截图
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // 显示预览
+    const preview = document.getElementById('cameraPreview');
+    const previewImg = document.getElementById('previewImg');
+    const overlay = document.getElementById('previewOverlay');
+    const previewText = document.getElementById('previewText');
+
+    previewImg.src = canvas.toDataURL('image/jpeg', 0.85);
+    preview.classList.add('show');
+    overlay.style.display = 'flex';
+    previewText.textContent = '正在识别牌面...';
+
+    // 开始OCR识别
+    runOcr(canvas);
+  }
+
+  // =========================================================
+  // 图片上传识别
+  // =========================================================
+  function handleImageUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onload = function() {
+        // 显示预览
+        const preview = document.getElementById('cameraPreview');
+        const previewImg = document.getElementById('previewImg');
+        const overlay = document.getElementById('previewOverlay');
+        const previewText = document.getElementById('previewText');
+
+        previewImg.src = e.target.result;
+        preview.classList.add('show');
+        overlay.style.display = 'flex';
+        previewText.textContent = '正在识别牌面...';
+
+        // 用canvas处理图片
+        const canvas = document.getElementById('cameraCanvas');
+        const ctx = canvas.getContext('2d');
+        const maxW = 1280;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        runOcr(canvas);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
+  // =========================================================
+  // OCR核心识别（使用Tesseract.js）
+  // =========================================================
+  async function runOcr(source) {
+    try {
+      const previewText = document.getElementById('previewText');
+      previewText.textContent = '加载OCR引擎...';
+
+      // 使用Tesseract.js识别
+      const result = await Tesseract.recognize(source, 'eng+chi_sim', {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            previewText.textContent = `识别中 ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      });
+
+      const text = result.data.text;
+      previewText.textContent = '分析识别结果...';
+
+      // 解析识别文本中的麻将牌
+      const tiles = parseTilesFromText(text);
+
+      // 关闭预览
+      const overlay = document.getElementById('previewOverlay');
+      overlay.style.display = 'none';
+
+      if (tiles.length > 0) {
+        showToast(`识别到 ${tiles.length} 张牌`);
+        displayOcrResults(tiles);
+      } else {
+        showToast('未识别到麻将牌，请重试');
+        document.getElementById('cameraPreview').classList.remove('show');
+      }
+    } catch (err) {
+      console.error('OCR error:', err);
+      showToast('识别失败，请重试');
+      document.getElementById('previewOverlay').style.display = 'none';
+    }
+  }
+
+  // =========================================================
+  // 从OCR文本解析麻将牌
+  // =========================================================
+  function parseTilesFromText(text) {
+    const tiles = [];
+    const lines = text.split('\n');
+
+    // 麻将牌数字和花色映射
+    const numChars = '123456789';
+    const suits = {
+      '万': 'w', 'W': 'w', 'w': 'w',
+      '筒': 't', 'T': 't', 't': 't', '饼': 't', 'B': 't', 'b': 't',
+      '条': 'd', 'T': 'd', 't': 'd', '索': 'd', 'S': 'd', 's': 'd',
+      '东': '1f', '南': '2f', '西': '3f', '北': '4f',
+      '中': '1j', '发': '2j', '白': '3j',
+      '一': '1', '二': '2', '三': '3', '四': '4', '五': '5',
+      '六': '6', '七': '7', '八': '8', '九': '9'
+    };
+    const chineseNum = { '一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9' };
+
+    // 常见麻将文字识别模式
+    const patterns = [
+      // 数字+花色 如 "3万" "3w" "3筒" "3条"
+      /([1-9一二三四五六七八九])\s*([万w筒t条d])\b/gi,
+      // 数字+饼/索 如 "3饼" "3索"
+      /([1-9])\s*([饼索])\b/gi,
+      // 字牌
+      /([东南西北中发白])\b/gi,
+      // 英文+数字 如 "w3" "t5"
+      /([wWtT])\s*([1-9])\b/gi,
+      // 数字+花色无空格 "3万" "5筒"
+      /([1-9])(万|筒|条|饼|索)/g,
+      // 带括号 "(3万)" "[5筒]"
+      /\(([1-9])\s*([万筒条])\)/gi,
+      /\[([1-9])\s*([万筒条])\]/gi,
+    ];
+
+    // 预处理：统一中文数字
+    let processed = text;
+    for (const [cn, num] of Object.entries(chineseNum)) {
+      processed = processed.replace(new RegExp(cn, 'g'), num);
+    }
+
+    for (const line of lines) {
+      let l = line.trim();
+      if (!l || l.length < 2) continue;
+
+      // 匹配数字+花色
+      let m;
+      const pat1 = /([1-9])\s*([万w筒t条d饼索])/gi;
+      while ((m = pat1.exec(l)) !== null) {
+        let num = m[1];
+        let suit = m[2].toLowerCase();
+        if (suit === '万' || suit === 'w') suit = 'w';
+        else if (suit === '筒' || suit === '饼' || suit === 't' || suit === 'b') suit = 't';
+        else if (suit === '条' || suit === '索' || suit === 'd' || suit === 's') suit = 'd';
+        tiles.push(num + suit);
+      }
+
+      // 匹配字牌
+      const ziPat = /([东南西北中发白])/g;
+      const ziMap = { '东':'1f','南':'2f','西':'3f','北':'4f','中':'1j','发':'2j','白':'3j' };
+      while ((m = ziPat.exec(l)) !== null) {
+        const tile = ziMap[m[1]];
+        if (tile) tiles.push(tile);
+      }
+    }
+
+    // 去重并验证（只保留有效牌）
+    const valid = [];
+    const seen = new Set();
+    const validTiles = new Set();
+    for (let i=1;i<=9;i++) { validTiles.add(i+'w'); validTiles.add(i+'t'); validTiles.add(i+'d'); }
+    ['1f','2f','3f','4f','1j','2j','3j'].forEach(t => validTiles.add(t));
+
+    for (const t of tiles) {
+      if (validTiles.has(t) && !seen.has(t)) {
+        seen.add(t);
+        valid.push(t);
+      }
+    }
+
+    return valid;
+  }
+
+  // =========================================================
+  // 显示OCR识别结果
+  // =========================================================
+  function displayOcrResults(tiles) {
+    state.ocrResults = tiles;
+    const container = document.getElementById('ocrTilesRow');
+    const resultDiv = document.getElementById('ocrResult');
+    const clearBtn = document.getElementById('clearOcrBtn');
+
+    container.innerHTML = '';
+    resultDiv.style.display = 'block';
+    clearBtn.style.display = 'flex';
+
+    tiles.forEach((tile, i) => {
+      const div = document.createElement('div');
+      div.className = 'ocr-tile';
+      const tileClass = cls(tile);
+      div.innerHTML = `
+        <div class="ocr-tile-img ${tileClass}" style="color:${tileClass==='wan'?'#c62828':tileClass==='tong'?'#1565c0':tileClass==='tiao'?'#2e7d32':'#555'}">${disp(tile)}</div>
+        <span class="ocr-tile-name">${disp(tile)}</span>
+        <span class="ocr-tile-confirm">✓ 已确认</span>
+      `;
+      div.title = `识别牌: ${disp(tile)}，点击确认`;
+      div.style.cursor = 'pointer';
+      div.onclick = () => confirmOcrTile(i);
+      container.appendChild(div);
+    });
+
+    // 自动分配第一批识别结果
+    const assignTarget = state.assignTarget;
+    if (assignTarget === 'my') {
+      tiles.forEach(t => {
+        if (state.myTiles.length < 14) state.myTiles.push(t);
+      });
+      renderMyHand();
+      autoAnalyze();
+      showToast(`已添加 ${tiles.length} 张到手牌`);
+    }
+  }
+
+  function confirmOcrTile(index) {
+    const tile = state.ocrResults[index];
+    if (!tile) return;
+
+    const target = state.assignTarget;
+    if (target === 'my') {
+      if (state.myTiles.length < 14) {
+        state.myTiles.push(tile);
+        renderMyHand();
+        autoAnalyze();
+        showToast(`添加 ${disp(tile)} 到手牌`);
+      }
+    } else if (['top','left','right'].includes(target)) {
+      state.discards[target].push(tile);
+      renderOpponentTiles(target, state.discards[target]);
+      updateOpponentLabel(target);
+      runAnalysis();
+      showToast(`添加 ${disp(tile)} 到${target==='top'?'上':target==='left'?'左':'右'}家`);
+    }
+
+    // 移除已确认的牌
+    state.ocrResults.splice(index, 1);
+    if (state.ocrResults.length === 0) {
+      clearOcrResult();
+    } else {
+      displayOcrResults(state.ocrResults);
+    }
+  }
+
+  function clearOcrResult() {
+    state.ocrResults = [];
+    document.getElementById('ocrResult').style.display = 'none';
+    document.getElementById('cameraPreview').classList.remove('show');
+    document.getElementById('clearOcrBtn').style.display = 'none';
+  }
+
+  // =========================================================
+  // 选择分配目标
+  // =========================================================
+  function selectAssignTarget(target) {
+    state.assignTarget = target;
+    document.querySelectorAll('.assign-btn').forEach(b => {
+      const isSel = b.dataset.target === target;
+      b.classList.toggle('sel', isSel && target === 'my');
+      b.classList.toggle('sel-top', isSel && target === 'top');
+      b.classList.toggle('sel-left', isSel && target === 'left');
+      b.classList.toggle('sel-right', isSel && target === 'right');
+    });
+    const names = { top:'上家', left:'左家', right:'右家', my:'自己的手牌' };
+    showToast(`将分配给：${names[target]}`);
+  }
+
+  // =========================================================
+  // AI分析面板渲染
+  // =========================================================
+  function renderAnalysisPanel() {
+    const body = document.getElementById('analysisBody');
+    if (!window.MahjongEngine) {
+      body.innerHTML = '<div class="analysis-card"><div class="card-title">⚠️ 引擎加载中...</div></div>';
+      return;
+    }
+    if (state.myTiles.length < 3) {
+      body.innerHTML = `<div class="analysis-card"><div class="card-title">📋 牌局状态</div><div class="card-row"><span class="label">请先输入自家手牌（至少3张）</span></div></div>`;
+      return;
+    }
+
+    // 更新三家标签
+    ['top','left','right'].forEach(who => updateOpponentLabel(who));
+
+    const rec = state.lastRec;
+    if (!rec) {
+      body.innerHTML = `<div class="analysis-card"><div class="card-title">📋 牌局状态</div><div class="card-row"><span class="label">点击下方"立即分析"查看详细分析</span></div></div>`;
+      return;
+    }
+
+    const oa = rec.opponentAnalysis;
+    const riskColor = { high:'val-red', medium:'val-orange', low:'val-green' };
+    const whoNames = { top:'上家(对家)', left:'左家', right:'右家' };
+
+    const allDiscards = [...state.discards.top, ...state.discards.left, ...state.discards.right];
+    const remaining = window.MahjongEngine.calcRemainingTiles(state.myTiles, allDiscards);
+    const myShanten = window.MahjongEngine.calcShanten(state.myTiles);
+    const tingList = window.MahjongEngine.findTingTiles(state.myTiles);
+    const myMaxFan = tingList.length > 0 ? Math.max(...tingList.map(t => t.fan.total)) : 0;
+
+    let html = '';
+
+    // 牌局态势
+    html += `
+    <div class="analysis-card">
+      <div class="card-title">📊 牌局态势</div>
+      <div class="card-row"><span class="label">我的向听</span><span class="val ${myShanten===0?'val-green':myShanten===1?'val-orange':''}">${myShanten===0?'已听牌 🎯':myShanten+'步'}</span></div>
+      <div class="card-row"><span class="label">最大番型</span><span class="val val-gold">${myMaxFan>0?myMaxFan+'番（上限3番）':'-'}</span></div>
+      <div class="card-row"><span class="label">牌堆剩余</span><span class="val">${Object.values(remaining).reduce((a,b)=>a+b,0)} 张</span></div>
+    </div>`;
+
+    // 三家分析
+    ['top','left','right'].forEach(who => {
+      const a = oa[who];
+      if (!a || state.discards[who].length === 0) return;
+      const rColor = riskColor[a.level]||'';
+      html += `
+      <div class="analysis-card">
+        <div class="card-title">🎴 ${whoNames[who]}分析</div>
+        <div class="card-row"><span class="label">打法判断</span><span class="val ${rColor}">${a.style==='qingyise'?'疑做一色':a.style==='hunyise'?'疑混一色':a.style==='pengpeng'?'疑碰碰胡':'常规打法'}</span></div>
+        <div class="card-row"><span class="label">听牌概率</span><span class="val ${a.readyProb>=70?'val-red':a.readyProb>=40?'val-orange':'val-green'}">${a.readyProb}%</span></div>
+        ${a.possibleFans.length>0 ? `<div class="card-row"><span class="label">可能番型</span><span class="val val-orange">${a.possibleFans.join(' / ')}</span></div>` : ''}
+        ${a.styleReasons.length>0 ? `<div style="font-size:10px;color:var(--text-dim);margin-top:3px;line-height:1.5">${a.styleReasons.slice(0,2).join('<br>')}</div>` : ''}
+        ${a.neededTiles.length>0 ? `<div style="font-size:10px;color:var(--text-dim);margin-top:5px">推断需要的牌：</div><div class="mini-tile-row">${a.neededTiles.slice(0,6).map(t=>`<div class="mini-tile ${cls(t)}">${disp(t)}</div>`).join('')}</div>` : ''}
+        ${a.dangerTiles.length>0 ? `<div style="font-size:10px;color:var(--danger);margin-top:4px">⚠ 对我危险：</div><div class="mini-tile-row">${a.dangerTiles.slice(0,5).map(t=>`<div class="mini-tile ${cls(t)} danger">${disp(t)}</div>`).join('')}</div>` : ''}
+      </div>`;
+    });
+
+    // 风险热力图
+    const maxD = Math.max(oa.top.danger, oa.left.danger, oa.right.danger, 1);
+    html += `
+    <div class="analysis-card">
+      <div class="card-title">🌡 对手危险热力</div>
+      <div class="risk-bars">
+        ${['top','left','right'].map(who=>{
+          const a=oa[who]; const pct=Math.round(a.danger/maxD*100);
+          const color=a.danger>=70?'#ef5350':a.danger>=40?'#ff9800':'#66bb6a';
+          return `<div class="risk-bar-item">
+            <div class="risk-bar-name">${who==='top'?'上家':who==='left'?'左家':'右家'}</div>
+            <div class="risk-bar-bg"><div class="risk-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+            <div style="text-align:center;font-size:9px;color:var(--text-dim);margin-top:2px">${a.danger}</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+
+    body.innerHTML = html;
+  }
+
+  // =========================================================
+  // 智能推荐面板渲染
+  // =========================================================
+  function renderRecPanel() {
+    const body = document.getElementById('recBody');
+    if (!window.MahjongEngine) {
+      body.innerHTML = '<div class="recommend-card"><div class="card-title">⚠️ 引擎加载中...</div></div>';
+      return;
+    }
+    if (!state.lastRec || state.myTiles.length < 3) {
+      body.innerHTML = `
+      <div class="recommend-card">
+        <div class="card-title">💡 智能推荐</div>
+        <div style="text-align:center;padding:20px 0;color:var(--text-dim);font-size:12px">
+          输入手牌和对手弃牌后<br>点击"立即分析"获取推荐
+        </div>
+      </div>`;
+      return;
+    }
+
+    const rec = state.lastRec;
+    const allDiscards = [...state.discards.top, ...state.discards.left, ...state.discards.right];
+    const remaining = window.MahjongEngine.calcRemainingTiles(state.myTiles, allDiscards);
+    const globalRiskClass = { high:'val-red', medium:'val-orange', low:'val-green' }[rec.globalRisk] || '';
+    const globalRiskLabel = { high:'高风险', medium:'中等风险', low:'低风险' }[rec.globalRisk] || '-';
+
+    let html = '';
+
+    // 推荐出牌
+    if (rec.bestDiscard) {
+      const best = rec.topCandidates[0];
+      const tileClass = cls(rec.bestDiscard);
+      html += `
+      <div class="recommend-card">
+        <div class="card-title">💡 AI推荐出牌</div>
+        <div class="recommend-main">
+          <div class="recommend-tile ${tileClass}">${disp(rec.bestDiscard)}</div>
+          <div class="recommend-info">
+            <h3>打 ${disp(rec.bestDiscard)}</h3>
+            <p>${rec.reason}</p>
+          </div>
+        </div>
+        ${rec.topCandidates.length > 1 ? `
+        <div style="font-size:10px;color:var(--text-dim)">备选方案：</div>
+        <div class="candidate-tiles">
+          ${rec.topCandidates.slice(1,4).map(c=>`
+            <div class="cand-tile">
+              <div class="mini-tile ${cls(c.tile)}" style="border-color:rgba(255,215,0,0.3)" title="${c.riskNote||''}">${disp(c.tile)}</div>
+              <span class="cand-score">${c.riskNote||''}</span>
+            </div>`).join('')}
+        </div>` : ''}
+      </div>`;
+    }
+
+    // 危险牌 + 安全牌
+    html += `
+    <div class="analysis-card">
+      <div class="card-title">🛡 出牌安全分析</div>
+      <div class="card-row"><span class="label">全局风险</span><span class="val ${globalRiskClass}">${globalRiskLabel}</span></div>
+      ${rec.allDangerTiles && rec.allDangerTiles.length > 0 ? `
+      <div style="font-size:10px;color:var(--danger);margin-top:5px">⚠ 危险牌（对手可能和）：</div>
+      <div class="mini-tile-row">
+        ${rec.allDangerTiles.slice(0,8).map(t=>`<div class="mini-tile ${cls(t)} danger" title="危险">${disp(t)}</div>`).join('')}
+      </div>` : ''}
+      ${rec.commonSafeTiles && rec.commonSafeTiles.length > 0 ? `
+      <div style="font-size:10px;color:var(--safe);margin-top:5px">✅ 相对安全牌：</div>
+      <div class="mini-tile-row">
+        ${rec.commonSafeTiles.slice(0,6).map(t=>`<div class="mini-tile ${cls(t)} safe" title="安全">${disp(t)}</div>`).join('')}
+      </div>` : ''}
+    </div>`;
+
+    // 来牌预期
+    if (rec.drawExpectations && rec.drawExpectations.length > 0) {
+      const myShanten = window.MahjongEngine.calcShanten(state.myTiles);
+      if (myShanten > 0) {
+        html += `
+        <div class="analysis-card">
+          <div class="card-title">🎲 期望来牌</div>
+          <div class="draw-expect">
+            ${rec.drawExpectations.slice(0,8).map(e=>`
+              <div class="draw-tile">
+                <div class="mini-tile ${cls(e.tile)}" title="剩余${e.count}张，改善${e.improvement}步">${disp(e.tile)}</div>
+                <span class="draw-count">×${e.count}</span>
+              </div>`).join('')}
+          </div>
+        </div>`;
+      }
+    }
+
+    body.innerHTML = html;
+  }
+
+  // =========================================================
+  // 牌面配置
+  // =========================================================
+  const TILE_DISPLAY = {}, TILE_CLASS = {};
+  function buildTileConfig() {
+    for (let i=1;i<=9;i++) { TILE_DISPLAY[i+'w']=i+'万'; TILE_CLASS[i+'w']='wan'; }
+    for (let i=1;i<=9;i++) { TILE_DISPLAY[i+'t']=i+'筒'; TILE_CLASS[i+'t']='tong'; }
+    for (let i=1;i<=9;i++) { TILE_DISPLAY[i+'d']=i+'条'; TILE_CLASS[i+'d']='tiao'; }
+    ['东','南','西','北'].forEach((v,i)=>{ TILE_DISPLAY[(i+1)+'f']=v; TILE_CLASS[(i+1)+'f']='zi'; });
+    ['中','发','白'].forEach((v,i)=>{ TILE_DISPLAY[(i+1)+'j']=v; TILE_CLASS[(i+1)+'j']='zi'; });
+  }
+  buildTileConfig();
+  const disp = t => TILE_DISPLAY[t]||t;
+  const cls  = t => TILE_CLASS[t]||'';
+
+  function makeTile(t, size='md', extra='') {
+    const d = document.createElement('div');
+    d.className = `tile tile-front ${cls(t)} ${extra}`;
+    d.textContent = disp(t);
+    if (size==='sm') d.style.cssText='width:26px;height:35px;font-size:10px';
+    if (size==='xs') d.style.cssText='width:22px;height:30px;font-size:9px';
+    return d;
+  }
+  function makeMiniTile(t, extraClass='') {
+    const d = document.createElement('div');
+    d.className = `mini-tile ${cls(t)} ${extraClass}`;
+    d.textContent = disp(t);
+    return d;
+  }
+  function makeTileBack(orientation='v') {
+    const d = document.createElement('div');
+    d.className = 'tile tile-back';
+    if (orientation==='h') d.style.cssText='width:48px;height:34px';
+    else d.style.cssText='width:28px;height:40px';
+    return d;
+  }
+
+  // =========================================================
+  // 牌选择器
+  // =========================================================
+  function initPicker() {
+    const groups = { wan:Array.from({length:9},(_,i)=>(i+1)+'w'), tong:Array.from({length:9},(_,i)=>(i+1)+'t'), tiao:Array.from({length:9},(_,i)=>(i+1)+'d'), zi:['1f','2f','3f','4f','1j','2j','3j'] };
+    Object.entries(groups).forEach(([key, tiles]) => {
+      const row = document.getElementById('picker-'+key);
+      tiles.forEach(t => {
+        const el = document.createElement('div');
+        el.className = `picker-tile ${cls(t)}`;
+        el.textContent = disp(t);
+        el.onclick = () => pickerSelect(t);
+        row.appendChild(el);
+      });
+    });
+  }
+
+  function openTilePicker(target) {
+    state.pickerTarget = target;
+    const titles = { my:'添加手牌', top:'记录上家弃牌', left:'记录左家弃牌', right:'记录右家弃牌' };
+    document.getElementById('pickerTitle').textContent = titles[target]||'选择牌';
+    document.getElementById('tilePicker').classList.remove('hidden');
+  }
+  function closeTilePicker() { document.getElementById('tilePicker').classList.add('hidden'); }
+
+  function pickerSelect(tile) {
+    if (state.pickerTarget === 'my') {
+      if (state.myTiles.length >= 14) { showToast('手牌已满（14张）'); return; }
+      state.myTiles.push(tile);
+      renderMyHand(); autoAnalyze();
+    } else if (['top','left','right'].includes(state.pickerTarget)) {
+      state.discards[state.pickerTarget].push(tile);
+      renderOpponentTiles(state.pickerTarget, state.discards[state.pickerTarget]);
+      updateOpponentLabel(state.pickerTarget);
+    }
+    runAnalysis();
+  }
+
+  // =========================================================
+  // 渲染自家手牌
+  // =========================================================
+  function renderMyHand() {
+    const container = document.getElementById('myHand');
+    container.innerHTML = '';
+    const bestDiscard = state.lastRec ? state.lastRec.bestDiscard : null;
+    const dangerSet   = state.lastRec ? new Set(state.lastRec.allDangerTiles||[]) : new Set();
+
+    state.myTiles.forEach((t, i) => {
+      const el = makeTile(t, 'md');
+      if (t === bestDiscard) el.classList.add('suggest-best');
+      else if (dangerSet.has(t)) el.classList.add('suggest-out');
+      el.onclick = () => { state.myTiles.splice(i,1); renderMyHand(); autoAnalyze(); runAnalysis(); };
+      el.title = t === bestDiscard ? '✅ AI推荐打出' : dangerSet.has(t) ? '⚠️ 对手可能需要' : '点击移除';
+      container.appendChild(el);
+    });
+
+    const addBtn = document.createElement('div');
+    addBtn.className = 'tile-add-btn';
+    addBtn.textContent = '+';
+    addBtn.onclick = () => openTilePicker('my');
+    container.appendChild(addBtn);
+    document.getElementById('my-tile-count').textContent = state.myTiles.length+'/13张';
+  }
+
+  // =========================================================
+  // 渲染对手区域
+  // =========================================================
+  function renderOpponentTiles(who, discards) {
+    const ids = { top:'top-tiles', left:'left-tiles', right:'right-tiles' };
+    const container = document.getElementById(ids[who]);
+    if (!container) return;
+    container.innerHTML = '';
+    discards.slice(-8).forEach(t => {
+      const el = makeTile(t, who==='top'?'md':'sm', 'discard-pile');
+      container.appendChild(el);
+    });
+    const handCount = Math.max(0, 13 - discards.length);
+    const backCount = Math.min(handCount, who==='top' ? 4 : 3);
+    for (let i=0; i<backCount; i++) container.appendChild(makeTileBack(who!=='top'?'h':'v'));
+    const countEl = document.getElementById(who+'-discard-count') || document.getElementById(who+'-count');
+    if (countEl) countEl.textContent = discards.length;
+  }
+
+  // =========================================================
+  // 更新对手分析标签
+  // =========================================================
+  function updateOpponentLabel(who) {
+    if (!window.MahjongEngine) return;
+    const discards = state.discards[who];
+    const result = window.MahjongEngine.analyzeOpponent(discards, state.myTiles, state.discards);
+    const badgeClass = { high:'badge-danger', medium:'badge-warn', low:'badge-safe' };
+    const badgeText  = { high:'⚠ 高危', medium:'⚡ 中危', low:'✅ 安全' };
+    const level = result.level || 'low';
+    const badge = document.getElementById(who+'-badge');
+    if (badge) { badge.className='badge '+badgeClass[level]; badge.textContent=badgeText[level]; }
+    const guessEl = document.getElementById(who+'-guess');
+    if (guessEl) guessEl.textContent = result.shortAnalysis || '观察中...';
+    if (who !== 'top') {
+      const countEl = document.getElementById(who+'-count');
+      if (countEl) countEl.textContent = discards.length;
+    }
+    const discountEl = document.getElementById(who+'-discard-count');
+    if (discountEl) discountEl.textContent = discards.length;
+    if (who === 'top') {
+      const fansEl = document.getElementById('top-fans');
+      if (fansEl) fansEl.textContent = result.possibleFans.length > 0 ? result.possibleFans.join('/') : '常规';
+    }
+  }
+
+  // =========================================================
+  // 自家分析
+  // =========================================================
+  function autoAnalyze() {
+    if (!window.MahjongEngine || state.myTiles.length < 1) return;
+    const tiles = state.myTiles;
+    const shanten = window.MahjongEngine.calcShanten(tiles);
+    const tingResult = window.MahjongEngine.findTingTiles(tiles);
+    const isTing = shanten <= 0 && tingResult && tingResult.length > 0;
+    let maxFan = 0;
+    if (tingResult && tingResult.length > 0) maxFan = Math.max(...tingResult.map(t=>(t.fan&&t.fan.total)||0));
+    let statusText='', statusClass='';
+    if (shanten===999)     { statusText='违规'; statusClass='val-red'; }
+    else if (shanten===0)  { statusText='已听牌 🎯'; statusClass='val-green'; }
+    else if (shanten===1)  { statusText='一步听'; statusClass='val-orange'; }
+    else                   { statusText=shanten+'步'; statusClass=''; }
+
+    document.getElementById('sa-shanten').textContent = shanten===999?'违规':shanten;
+    document.getElementById('sa-ting').textContent    = isTing ? tingResult.length+'种' : '-';
+    document.getElementById('sa-fan').textContent     = maxFan>0 ? maxFan+'番' : '-';
+    document.getElementById('sa-status').className    = 'val '+statusClass;
+    document.getElementById('sa-status').textContent  = statusText;
+
+    renderBestDiscardMini(tiles);
+    if (isTing) {
+      document.getElementById('sa-ting-row').style.display='block';
+      const scroll = document.getElementById('sa-ting-tiles');
+      scroll.innerHTML='';
+      tingResult.forEach(tr => {
+        const el = document.createElement('div');
+        el.className='ting-tile'; el.textContent=disp(tr.tile);
+        scroll.appendChild(el);
+      });
+    } else {
+      document.getElementById('sa-ting-row').style.display='none';
+    }
+  }
+
+  function renderBestDiscardMini(tiles) {
+    const container = document.getElementById('sa-best-discard');
+    container.innerHTML='';
+    if (tiles.length < 2) return;
+    const unique = [...new Set(tiles)];
+    const results = unique.map(tile => {
+      const rem = [...tiles]; rem.splice(rem.indexOf(tile),1);
+      const sh = window.MahjongEngine.calcShanten(rem);
+      const ting = window.MahjongEngine.findTingTiles(rem);
+      return { tile, shanten:sh, tingCount:ting?ting.length:0 };
+    });
+    results.sort((a,b)=>a.shanten-b.shanten||b.tingCount-a.tingCount);
+    results.slice(0,3).forEach((r,i)=>{
+      const el = document.createElement('div');
+      el.className='mini-tile '+cls(r.tile)+(i===0?' best':'');
+      el.textContent=disp(r.tile);
+      el.title=`打${disp(r.tile)}→向听${r.shanten}，听${r.tingCount}种`;
+      container.appendChild(el);
+    });
+  }
+
+  // =========================================================
+  // 综合AI分析
+  // =========================================================
+  function runAnalysis() {
+    if (!window.MahjongEngine) return;
+    ['top','left','right'].forEach(who => updateOpponentLabel(who));
+
+    if (state.myTiles.length < 3) return;
+
+    const rec = window.MahjongEngine.getComprehensiveRecommendation(state.myTiles, state.discards);
+    state.lastRec = rec;
+    renderMyHand();
+
+    // 如果当前在AI分析或推荐模式，刷新面板
+    if (state.currentMode === 'analysis') renderAnalysisPanel();
+    if (state.currentMode === 'rec') renderRecPanel();
+  }
+
+  // =========================================================
+  // 手动输入弃牌
+  // =========================================================
+  function openInputModal(target) {
+    state.inputTarget = target;
+    const titles = { top:'输入上家弃牌', left:'输入左家弃牌', right:'输入右家弃牌' };
+    document.getElementById('inputModalTitle').textContent = titles[target]||'输入弃牌';
+    document.getElementById('modalInput').value = (state.discards[target]||[]).map(t=>tileToInput(t)).join(' ');
+    document.getElementById('inputModal').classList.remove('hidden');
+  }
+  function closeInputModal() { document.getElementById('inputModal').classList.add('hidden'); }
+  function clearTargetDiscards() {
+    if (!state.inputTarget) return;
+    state.discards[state.inputTarget] = [];
+    document.getElementById('modalInput').value = '';
+    renderOpponentTiles(state.inputTarget, []);
+    updateOpponentLabel(state.inputTarget);
+    runAnalysis();
+    closeInputModal();
+    showToast('已清空弃牌记录');
+  }
+  function confirmModalInput() {
+    const raw = document.getElementById('modalInput').value.trim();
+    const tokens = raw.split(/[\s,，]+/).filter(Boolean);
+    const tiles = tokens.map(parseOneTile).filter(Boolean);
+    const target = state.inputTarget;
+    if (target && ['top','left','right'].includes(target)) {
+      state.discards[target] = tiles;
+      renderOpponentTiles(target, tiles);
+      updateOpponentLabel(target);
+      runAnalysis();
+      showToast(`已记录 ${tiles.length} 张弃牌`);
+    }
+    closeInputModal();
+  }
+
+  function tileToInput(t) {
+    if (!t) return '';
+    const tp = t.slice(-1);
+    if (['w','t','d'].includes(tp)) return t;
+    const map = {'1f':'东','2f':'南','3f':'西','4f':'北','1j':'中','2j':'发','3j':'白'};
+    return map[t] || t;
+  }
+
+  function parseOneTile(s) {
+    s = s.toLowerCase().trim();
+    const numMap={'一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9'};
+    for (const [k,v] of Object.entries(numMap)) s=s.replace(k,v);
+    if (/^\d[wtdmbs]$/.test(s)) {
+      const m={'w':'w','m':'w','t':'t','b':'t','d':'d','s':'d'};
+      return s[0]+(m[s[1]]||s[1]);
+    }
+    if (/^\d[万筒条]$/.test(s)||/^\d[wWtTdD]$/.test(s)) {
+      const t={'万':'w','筒':'t','条':'d','w':'w','W':'w','t':'t','T':'t','d':'d','D':'d'};
+      return s[0]+(t[s[1]]||s[1]);
+    }
+    const zi={'东':'1f','南':'2f','西':'3f','北':'4f','中':'1j','发':'2j','白':'3j'};
+    if (zi[s]) return zi[s];
+    return null;
+  }
+
+  // =========================================================
+  // 清空新局
+  // =========================================================
+  function clearAll() {
+    if (!confirm('开始新局？当前数据将清除')) return;
+    state.myTiles = [];
+    state.discards = { top:[], left:[], right:[] };
+    state.lastRec  = null;
+    state.ocrResults = [];
+    clearOcrResult();
+    renderMyHand();
+    ['top','left','right'].forEach(who => {
+      renderOpponentTiles(who, []);
+      const badge = document.getElementById(who+'-badge');
+      if (badge) { badge.className='badge badge-safe'; badge.textContent='观察中'; }
+      const countEl = document.getElementById(who+'-count') || document.getElementById(who+'-discard-count');
+      if (countEl) countEl.textContent='0';
+      const guessEl = document.getElementById(who+'-guess');
+      if (guessEl) guessEl.textContent='观察中...';
+    });
+    document.getElementById('sa-shanten').textContent='-';
+    document.getElementById('sa-ting').textContent='-';
+    document.getElementById('sa-fan').textContent='-';
+    document.getElementById('sa-status').textContent='-';
+    document.getElementById('sa-best-discard').innerHTML='';
+    document.getElementById('sa-ting-row').style.display='none';
+    document.getElementById('my-tile-count').textContent='0/13张';
+    document.getElementById('top-fans').textContent='-';
+    if (state.currentMode === 'analysis') renderAnalysisPanel();
+    if (state.currentMode === 'rec') renderRecPanel();
+  }
+
+  // =========================================================
+  // 历史记录
+  // =========================================================
+  function openHistoryDrawer() {
+    renderHistoryDrawer();
+    document.getElementById('historyDrawer').classList.add('open');
+    document.getElementById('drawerOverlay').classList.add('open');
+  }
+  function closeHistoryDrawer() {
+    document.getElementById('historyDrawer').classList.remove('open');
+    document.getElementById('drawerOverlay').classList.remove('open');
+  }
+
+  function renderHistoryDrawer() {
+    if (!window.MahjongStorage) return;
+    const stats = window.MahjongStorage.getStats();
+    const history = window.MahjongStorage.loadHistory();
+
+    const statsEl = document.getElementById('drawerStats');
+    statsEl.innerHTML = `
+      <div class="stat-card"><div class="num">${stats.total}</div><div class="lbl">总局数</div></div>
+      <div class="stat-card"><div class="num" style="color:var(--safe)">${stats.winRate}%</div><div class="lbl">胜率</div></div>
+      <div class="stat-card"><div class="num">${stats.avgFan||0}</div><div class="lbl">均番数</div></div>
+    `;
+
+    const listEl = document.getElementById('drawerList');
+    if (!history || history.length === 0) {
+      listEl.innerHTML = '<div class="drawer-empty">📭 暂无历史记录<br>完成对局后点击💾保存</div>';
+      return;
+    }
+    const icons = { win:'🎉', lose:'😢', draw:'🤝' };
+    const resultText = { win:'胡牌', lose:'输牌', draw:'流局' };
+    const resultColor = { win:'var(--safe)', lose:'var(--danger)', draw:'var(--warn)' };
+    listEl.innerHTML = [...history].reverse().map(r => {
+      const d = new Date(r.date);
+      const dateStr = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+      return `
+      <div class="history-item">
+        <span class="hi-result">${icons[r.result]||'?'}</span>
+        <div class="hi-info">
+          <div class="hi-date">${dateStr}</div>
+          <div class="hi-detail" style="color:${resultColor[r.result]||'#fff'}">${resultText[r.result]||r.result}${r.fan?` · ${r.fan}番`:''}</div>
+          ${r.tiles&&r.tiles.length>0?`<div style="font-size:10px;color:var(--text-dim);margin-top:2px">${r.tiles.slice(0,6).map(t=>`<span style="margin-right:2px">${disp(t)}</span>`).join('')}${r.tiles.length>6?'...':''}</div>`:''}
+        </div>
+        <button class="hi-del" onclick="deleteHistory('${r.id}')" title="删除">×</button>
+      </div>`;
+    }).join('');
+  }
+
+  function deleteHistory(id) {
+    if (!window.MahjongStorage) return;
+    window.MahjongStorage.deleteRecord(id);
+    renderHistoryDrawer();
+    showToast('已删除');
+  }
+
+  function confirmClearHistory() {
+    if (!confirm('确认清空所有历史记录？')) return;
+    if (window.MahjongStorage) window.MahjongStorage.clearHistory();
+    renderHistoryDrawer();
+    showToast('历史记录已清空');
+  }
+
+  // =========================================================
+  // 保存结果
+  // =========================================================
+  function openResultModal()  { document.getElementById('resultModal').classList.add('show'); }
+  function closeResultModal() {
+    document.getElementById('resultModal').classList.remove('show');
+    state.selectedResult=null;
+    document.querySelectorAll('.result-opt').forEach(el=>el.classList.remove('sel'));
+  }
+  function selResult(r) {
+    state.selectedResult=r;
+    document.querySelectorAll('.result-opt').forEach(el=>el.classList.toggle('sel', el.dataset.r===r));
+  }
+  function saveResult() {
+    if (!state.selectedResult) { showToast('请选择结果'); return; }
+    const fan = parseInt(document.getElementById('fanInput').value)||0;
+    const record = {
+      id: Date.now()+'',
+      result: state.selectedResult,
+      fan: state.selectedResult==='lose'?0:fan,
+      fanTypes: [],
+      tiles: [...state.myTiles],
+      date: new Date().toISOString()
+    };
+    if (window.MahjongStorage) { window.MahjongStorage.saveGameRecord(record); window.MahjongStorage.updateModel(record); }
+    showToast('保存成功！');
+    closeResultModal();
+  }
+
+  // =========================================================
+  // Toast
+  // =========================================================
+  let toastTimer=null;
+  function showToast(msg, duration=2500) {
+    const el=document.getElementById('toast');
+    el.textContent=msg; el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>el.classList.remove('show'), duration);
+  }
+
+  // =========================================================
+  // 初始化
+  // =========================================================
+  function init() {
+    initPicker();
+    ['top','left','right'].forEach(who => {
+      renderOpponentTiles(who, []);
+    });
+    renderMyHand();
+    runAnalysis();
+  }
+  init();
+  </script>
+</body>
+</html>
